@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}記録一覧 | 体重・ごはん記録{% endblock %}
+
+{% block content %}
+<div class="heading-bar mb-3">
+    <div class="heading-with-mascot">
+        <img src="{% static 'images/char_peace.png' %}" alt="応援イラスト" class="heading-mascot">
+        <div>
+            <h1 class="page-heading">まいにちの記録</h1>
+            <div class="text-muted-custom">コツコツ続けてえらい！</div>
+        </div>
+    </div>
+    <span class="count-pill">全 {{ records|length }} 日</span>
+</div>
+
+<div class="progress-showcase mb-4">
+    <section class="surface-panel">
+        <div class="heading-bar">
+            <div class="heading-with-mascot">
+                <img src="{% static 'images/char_chart.png' %}" alt="グラフチェック" class="heading-mascot">
+                <h2 class="section-subheading">体重の推移グラフ</h2>
+            </div>
+            {% if chart_data.weights %}
+                <span class="text-muted-custom">{{ chart_data.weights|length }} 日分</span>
+            {% endif %}
+        </div>
+
+        {% if chart_data.weights %}
+            <div class="chart-box">
+                <canvas id="weightChart"></canvas>
+            </div>
+            {{ chart_data|json_script:"weight-chart-data" }}
+        {% else %}
+            <div class="chart-empty-box">
+                <span class="text-muted-custom">体重を記録すると、ここに推移グラフが表示されます</span>
+            </div>
+        {% endif %}
+    </section>
+
+    <aside class="avatar-panel">
+        <img src="{% static avatar.image %}" alt="ステージ{{ avatar.stage }}のイラスト" class="avatar-stage-img">
+        <div class="avatar-info">
+            <span class="count-pill d-inline-block mb-2">ステージ {{ avatar.stage }} / 7</span>
+            {% if avatar.has_loss %}
+                <div class="avatar-loss-highlight">スタートから -{{ avatar.lost_kg }} kg！</div>
+            {% elif avatar.start_weight %}
+                <div class="avatar-loss-highlight">スタート {{ avatar.start_weight }} kg</div>
+            {% else %}
+                <div class="avatar-loss-highlight">スタート！</div>
+            {% endif %}
+
+            {% if avatar.stage == 7 %}
+                <div class="avatar-next-note">3.0kg減コンプリート！すごい！</div>
+            {% elif avatar.start_weight %}
+                <div class="avatar-next-note">次の変化まで あと {{ avatar.next_step_g }}g</div>
+            {% else %}
+                <div class="avatar-next-note">500g痩せるごとに姿が変わるよ</div>
+            {% endif %}
+        </div>
+    </aside>
+</div>
+
+{% if records %}
+    <div class="record-table-panel">
+        <div class="table-responsive">
+            <table class="record-table">
+                <thead>
+                    <tr>
+                        <th>日付</th>
+                        <th>体重</th>
+                        <th>写真</th>
+                        <th>朝食</th>
+                        <th>昼食</th>
+                        <th>夕食</th>
+                        <th>間食</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in records %}
+                        <tr>
+                            <td class="cell-date">{{ record.recorded_date|date:"Y/m/d (D)" }}</td>
+                            <td class="cell-weight">
+                                {% if record.weight %}
+                                    <span class="weight-pill">{{ record.weight }} kg</span>
+                                {% else %}
+                                    <span class="meal-empty">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if record.scale_image %}
+                                    <a href="{{ record.scale_image.url }}" target="_blank" rel="noopener" class="scale-photo-link" title="クリックで写真を拡大">
+                                        <img src="{{ record.scale_image.url }}" alt="体重計写真" class="scale-photo-thumb">
+                                    </a>
+                                {% else %}
+                                    <span class="meal-empty">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="cell-meal" title="{{ record.breakfast }}">{{ record.breakfast|default:"-" }}</td>
+                            <td class="cell-meal" title="{{ record.lunch }}">{{ record.lunch|default:"-" }}</td>
+                            <td class="cell-meal" title="{{ record.dinner }}">{{ record.dinner|default:"-" }}</td>
+                            <td class="cell-meal" title="{{ record.snack }}">{{ record.snack|default:"-" }}</td>
+                            <td class="text-end">
+                                <a href="{% url 'posts:update' record.pk %}" class="row-action-link">編集</a>
+                                <a href="{% url 'posts:delete' record.pk %}" class="row-action-delete">削除</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="surface-panel text-center py-5">
+        <img src="{% static 'images/char_peace.png' %}" alt="応援イラスト" class="empty-mascot">
+        <p class="mb-3 text-muted-custom">まだ記録がありません。今日の体重やごはんを記録してみましょう！</p>
+        <a href="{% url 'posts:create' %}" class="btn-accent">最初の記録をつける</a>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if chart_data.weights %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+    (function () {
+        const dataEl = document.getElementById("weight-chart-data");
+        const canvas = document.getElementById("weightChart");
+        if (!dataEl || !canvas || typeof Chart === "undefined") return;
+
+        const payload = JSON.parse(dataEl.textContent);
+        const styles = getComputedStyle(document.documentElement);
+        const accentColor = styles.getPropertyValue("--color-accent").trim();
+        const ribbonColor = styles.getPropertyValue("--color-ribbon").trim();
+        const fillColor = styles.getPropertyValue("--color-chart-fill").trim();
+        const borderColor = styles.getPropertyValue("--color-border").trim();
+        const mutedColor = styles.getPropertyValue("--color-muted").trim();
+
+        new Chart(canvas, {
+            type: "line",
+            data: {
+                labels: payload.labels,
+                datasets: [
+                    {
+                        label: "体重 (kg)",
+                        data: payload.weights,
+                        borderColor: accentColor,
+                        backgroundColor: fillColor,
+                        pointBackgroundColor: ribbonColor,
+                        pointBorderColor: accentColor,
+                        pointBorderWidth: 2,
+                        borderWidth: 2.5,
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        fill: true,
+                        tension: 0.28,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                return ctx.parsed.y.toFixed(1) + " kg";
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: mutedColor },
+                    },
+                    y: {
+                        grid: { color: borderColor },
+                        ticks: {
+                            color: mutedColor,
+                            callback: function (value) {
+                                return Number(value).toFixed(1) + " kg";
+                            },
+                        },
+                    },
+                },
+            },
+        });
+    })();
+</script>
+{% endif %}
+{% endblock %}

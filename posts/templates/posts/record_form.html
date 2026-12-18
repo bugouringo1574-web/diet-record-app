@@ -1,0 +1,223 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{% if object %}記録の編集{% else %}新規記録{% endif %} | 体重・ごはん記録{% endblock %}
+
+{% block content %}
+<div class="heading-with-mascot mb-3">
+    <img src="{% static 'images/char_pc.png' %}" alt="入力中イラスト" class="heading-mascot">
+    <div>
+        <h1 class="page-heading">
+            {% if object %}記録を編集する{% else %}今日の体重・ごはんを記録する{% endif %}
+        </h1>
+        <div class="text-muted-custom">書けるところだけでOK！気軽にメモしよう</div>
+    </div>
+</div>
+
+<div class="surface-panel">
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="form-error mb-3">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+                <label for="{{ form.recorded_date.id_for_label }}" class="form-label-custom">
+                    {{ form.recorded_date.label }}
+                </label>
+                {{ form.recorded_date }}
+                {% if form.recorded_date.errors %}
+                    <div class="form-error">{{ form.recorded_date.errors }}</div>
+                {% endif %}
+            </div>
+
+            <div class="col-sm-6">
+                <label for="{{ form.weight.id_for_label }}" class="form-label-custom">
+                    {{ form.weight.label }}
+                </label>
+                {{ form.weight }}
+                {% if form.weight.errors %}
+                    <div class="form-error">{{ form.weight.errors }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+                <label for="{{ form.scale_image.id_for_label }}" class="form-label-custom mb-0">
+                    {{ form.scale_image.label }}
+                </label>
+                <button type="button" id="openCameraBtn" class="btn-subtle">カメラを起動して撮影</button>
+            </div>
+            {{ form.scale_image }}
+            {% if form.scale_image.errors %}
+                <div class="form-error">{{ form.scale_image.errors }}</div>
+            {% endif %}
+
+            <div id="cameraError" class="form-error d-none"></div>
+
+            <div id="cameraBox" class="camera-box d-none">
+                <video id="cameraVideo" class="camera-video" autoplay playsinline></video>
+                <canvas id="cameraCanvas" class="d-none"></canvas>
+                <div class="d-flex justify-content-end gap-2 mt-2">
+                    <button type="button" id="closeCameraBtn" class="btn-subtle">カメラを閉じる</button>
+                    <button type="button" id="captureBtn" class="btn-accent">シャッターを切る</button>
+                </div>
+            </div>
+
+            <div id="previewBox" class="preview-box d-none">
+                <div class="meal-label">選択・撮影した写真のプレビュー</div>
+                <img id="previewImg" alt="体重計写真のプレビュー" class="preview-img">
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <label for="{{ form.breakfast.id_for_label }}" class="form-label-custom">
+                    {{ form.breakfast.label }}
+                </label>
+                {{ form.breakfast }}
+                {% if form.breakfast.errors %}
+                    <div class="form-error">{{ form.breakfast.errors }}</div>
+                {% endif %}
+            </div>
+
+            <div class="col-sm-6">
+                <label for="{{ form.lunch.id_for_label }}" class="form-label-custom">
+                    {{ form.lunch.label }}
+                </label>
+                {{ form.lunch }}
+                {% if form.lunch.errors %}
+                    <div class="form-error">{{ form.lunch.errors }}</div>
+                {% endif %}
+            </div>
+
+            <div class="col-sm-6">
+                <label for="{{ form.dinner.id_for_label }}" class="form-label-custom">
+                    {{ form.dinner.label }}
+                </label>
+                {{ form.dinner }}
+                {% if form.dinner.errors %}
+                    <div class="form-error">{{ form.dinner.errors }}</div>
+                {% endif %}
+            </div>
+
+            <div class="col-sm-6">
+                <label for="{{ form.snack.id_for_label }}" class="form-label-custom">
+                    {{ form.snack.label }}
+                </label>
+                {{ form.snack }}
+                {% if form.snack.errors %}
+                    <div class="form-error">{{ form.snack.errors }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end align-items-center gap-2">
+            <a href="{% url 'posts:index' %}" class="btn-subtle">もどる</a>
+            <button type="submit" class="btn-accent">保存する</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const fileInput = document.getElementById("id_scale_image");
+        const openBtn = document.getElementById("openCameraBtn");
+        const closeBtn = document.getElementById("closeCameraBtn");
+        const captureBtn = document.getElementById("captureBtn");
+        const cameraBox = document.getElementById("cameraBox");
+        const cameraError = document.getElementById("cameraError");
+        const video = document.getElementById("cameraVideo");
+        const canvas = document.getElementById("cameraCanvas");
+        const previewBox = document.getElementById("previewBox");
+        const previewImg = document.getElementById("previewImg");
+        let activeStream = null;
+
+        if (!fileInput) return;
+
+        function showPreview(file) {
+            if (!file) {
+                previewBox.classList.add("d-none");
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                previewImg.src = e.target.result;
+                previewBox.classList.remove("d-none");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function stopCamera() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(function (track) {
+                    track.stop();
+                });
+                activeStream = null;
+            }
+            video.srcObject = null;
+            cameraBox.classList.add("d-none");
+        }
+
+        fileInput.addEventListener("change", function () {
+            if (fileInput.files && fileInput.files[0]) {
+                showPreview(fileInput.files[0]);
+            }
+        });
+
+        openBtn.addEventListener("click", async function () {
+            cameraError.classList.add("d-none");
+            const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+            if (isMobileDevice || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                fileInput.setAttribute("capture", "environment");
+                fileInput.click();
+                setTimeout(function () {
+                    fileInput.removeAttribute("capture");
+                }, 500);
+                return;
+            }
+            try {
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" },
+                    audio: false,
+                });
+                video.srcObject = activeStream;
+                cameraBox.classList.remove("d-none");
+            } catch (err) {
+                cameraError.textContent = "カメラへのアクセスが許可されていないか、カメラが見つかりませんでした。";
+                cameraError.classList.remove("d-none");
+            }
+        });
+
+        closeBtn.addEventListener("click", stopCamera);
+
+        captureBtn.addEventListener("click", function () {
+            if (!video.videoWidth || !video.videoHeight) return;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob(
+                function (blob) {
+                    if (!blob) return;
+                    const filename = "scale_" + Date.now() + ".jpg";
+                    const capturedFile = new File([blob], filename, { type: "image/jpeg" });
+                    const dt = new DataTransfer();
+                    dt.items.add(capturedFile);
+                    fileInput.files = dt.files;
+                    showPreview(capturedFile);
+                    stopCamera();
+                },
+                "image/jpeg",
+                0.9
+            );
+        });
+    })();
+</script>
+{% endblock %}

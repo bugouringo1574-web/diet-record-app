@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}新規ユーザー登録 | 体重・ごはん記録{% endblock %}
+
+{% block content %}
+<div class="auth-panel">
+    <div class="surface-panel">
+        <div class="text-center mb-4">
+            <img src="{% static 'images/char_pc.png' %}" alt="新規登録イラスト" class="empty-mascot">
+            <h1 class="page-heading">アカウントをつくる</h1>
+            <div class="text-muted-custom mt-1">あなた専用の体重・ごはん日記をはじめよう</div>
+        </div>
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="form-error mb-3">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            {% for field in form %}
+                <div class="mb-3">
+                    <label for="{{ field.id_for_label }}" class="form-label-custom">
+                        {{ field.label }}
+                    </label>
+                    {{ field }}
+                    {% if field.help_text %}
+                        <div class="auth-help-text">{{ field.help_text }}</div>
+                    {% endif %}
+                    {% if field.errors %}
+                        <div class="form-error">{{ field.errors }}</div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <button type="submit" class="btn-accent w-100 mt-2">登録してはじめる</button>
+        </form>
+
+        <div class="text-center mt-4 text-muted-custom">
+            すでにアカウントをお持ちの方は <a href="{% url 'login' %}" class="auth-switch-link">ログインはこちら</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

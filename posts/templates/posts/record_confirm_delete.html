@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}記録の削除確認 | 体重・ごはん記録{% endblock %}
+
+{% block content %}
+<div class="heading-with-mascot mb-3">
+    <img src="{% static 'images/char_face.png' %}" alt="確認イラスト" class="heading-mascot">
+    <h1 class="page-heading">この記録を削除しますか？</h1>
+</div>
+
+<div class="surface-panel">
+    <p class="mb-0">以下の記録を削除します。削除すると元に戻せません。</p>
+
+    <div class="delete-summary">
+        <div class="fw-bold">{{ record.recorded_date|date:"Y年n月j日 (D)" }}</div>
+        <div class="text-muted-custom mt-1">
+            体重：{% if record.weight %}{{ record.weight }} kg{% else %}未入力{% endif %}
+        </div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div class="d-flex justify-content-end align-items-center gap-2">
+            <a href="{% url 'posts:index' %}" class="btn-subtle">もどる</a>
+            <button type="submit" class="btn-danger-solid">削除する</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
